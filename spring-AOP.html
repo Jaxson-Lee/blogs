@@ -3,22 +3,23 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Spring AOP 动态代理交互式动画</title>
+<title>Spring AOP 动态代理原理演示（精简直观版）</title>
 <style>
   :root {
-    --bg: #f4f6fb;
-    --card: #ffffff;
-    --border: #dde3ef;
-    --text: #1e293b;
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
     --muted: #64748b;
-    --primary: #4f46e5;
-    --primary-soft: #eef2ff;
-    --emerald: #059669;
+    --indigo: #4f46e5;
+    --indigo-light: #eef2ff;
+    --indigo-glow: rgba(79, 70, 229, 0.22);
     --amber: #d97706;
-    --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
-    --radius: 12px;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --amber-light: #fef3c7;
+    --emerald: #059669;
+    --emerald-light: #d1fae5;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -26,772 +27,815 @@
     font-family: var(--sans);
     background: var(--bg);
     color: var(--text);
-    line-height: 1.5;
     padding: 20px;
+    line-height: 1.5;
   }
 
-  .app {
-    max-width: 1180px;
+  .container {
+    max-width: 1080px;
     margin: 0 auto;
   }
 
-  .top-header {
-    margin-bottom: 18px;
-  }
-  .top-header h1 {
-    font-size: 22px;
-    font-weight: 700;
-    color: #0f172a;
-    letter-spacing: -0.02em;
-  }
-  .top-header p {
-    font-size: 13px;
-    color: var(--muted);
-    margin-top: 3px;
-  }
-
-  /* Toolbar */
-  .toolbar {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px 18px;
-    margin-bottom: 16px;
-    box-shadow: var(--shadow);
+  /* 顶部极简栏：标题 + 模式切换 + 控制按钮 */
+  .topbar {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
+    margin-bottom: 16px;
+  }
+  .title-area h1 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .title-area p {
+    font-size: 13px;
+    color: var(--muted);
   }
 
-  .mode-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+  .toolbar-actions {
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
   }
-  .mode-btn {
-    border: 1.5px solid var(--border);
-    background: #f8fafc;
-    color: #475569;
-    padding: 7px 14px;
-    border-radius: 8px;
+
+  .segmented {
+    display: inline-flex;
+    background: #e2e8f0;
+    padding: 3px;
+    border-radius: 9px;
+  }
+  .seg-btn {
+    border: none;
+    background: transparent;
+    padding: 6px 14px;
+    border-radius: 7px;
     font-size: 13px;
     font-weight: 600;
+    color: #475569;
     cursor: pointer;
     transition: all 0.2s;
   }
-  .mode-btn.active {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: #fff;
-    box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
-  }
-  .mode-badge {
-    font-family: var(--mono);
-    font-size: 12px;
-    background: var(--primary-soft);
-    color: var(--primary);
-    padding: 4px 10px;
-    border-radius: 999px;
-    font-weight: 600;
+  .seg-btn.active {
+    background: var(--surface);
+    color: var(--indigo);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
   }
 
-  .controls {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+  .btn-group {
+    display: inline-flex;
+    gap: 6px;
   }
   .btn {
     border: 1px solid var(--border);
-    background: var(--card);
+    background: var(--surface);
     color: var(--text);
-    padding: 7px 13px;
+    padding: 6px 12px;
     border-radius: 8px;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.18s;
+    transition: all 0.15s;
   }
   .btn:hover:not(:disabled) {
-    border-color: var(--primary);
-    color: var(--primary);
-    background: var(--primary-soft);
+    border-color: var(--indigo);
+    color: var(--indigo);
   }
   .btn:disabled {
-    opacity: 0.45;
+    opacity: 0.4;
     cursor: not-allowed;
   }
   .btn.primary {
-    background: var(--primary);
-    border-color: var(--primary);
+    background: var(--indigo);
+    border-color: var(--indigo);
     color: #fff;
   }
-  .btn.primary:hover {
+  .btn.primary:hover:not(:disabled) {
     background: #4338ca;
     color: #fff;
   }
 
-  /* Stepper Bar */
-  .stepper {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 8px;
-    margin-bottom: 16px;
-  }
-  @media (max-width: 780px) {
-    .stepper { grid-template-columns: repeat(2, 1fr); }
-  }
-  .step-pill {
-    background: var(--card);
-    border: 1.5px solid var(--border);
-    border-radius: 10px;
-    padding: 10px 12px;
-    text-align: left;
-    cursor: pointer;
-    transition: all 0.2s;
+  /* 紧凑横向进度条（无厚重卡片边框） */
+  .steps-nav {
     display: flex;
     align-items: center;
-    gap: 10px;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 16px;
+    overflow-x: auto;
+    padding-bottom: 4px;
   }
-  .step-pill:hover {
-    border-color: #a5b4fc;
-  }
-  .step-pill.active {
-    border-color: var(--primary);
-    background: var(--primary-soft);
-    box-shadow: 0 2px 10px rgba(79, 70, 229, 0.12);
-  }
-  .step-pill.done {
-    border-color: #a7f3d0;
-    background: #f0fdf4;
-  }
-  .step-num {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #e2e8f0;
+  .step-item {
+    flex: 1;
+    min-width: 145px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: #eef2f6;
     color: #475569;
-    font-size: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .step-item:hover { background: #e2e8f0; }
+  .step-item.active {
+    background: var(--indigo);
+    color: #fff;
+    box-shadow: 0 3px 10px var(--indigo-glow);
+  }
+  .step-item.done {
+    background: var(--emerald-light);
+    color: #065f46;
+  }
+  .step-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.7);
+    color: inherit;
+    font-size: 11px;
     font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }
-  .step-pill.active .step-num {
-    background: var(--primary);
-    color: #fff;
+  .step-item.active .step-dot {
+    background: #fff;
+    color: var(--indigo);
   }
-  .step-pill.done .step-num {
-    background: var(--emerald);
-    color: #fff;
+
+  /* 核心视觉舞台：无杂乱方框，突出“代理包裹目标” */
+  .hero-stage {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px 28px 20px;
+    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
+    margin-bottom: 16px;
   }
-  .step-title {
-    font-size: 13px;
-    font-weight: 600;
+
+  .stage-caption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  .stage-caption h2 {
+    font-size: 16px;
+    font-weight: 700;
     color: var(--text);
   }
-
-  /* Stage Banner */
-  .stage-banner {
-    background: var(--card);
-    border-left: 4px solid var(--primary);
-    border-top: 1px solid var(--border);
-    border-right: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px 18px;
-    margin-bottom: 16px;
-    box-shadow: var(--shadow);
+  .mode-tag {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--indigo);
+    background: var(--indigo-light);
+    padding: 3px 10px;
+    border-radius: 6px;
+    font-weight: 600;
   }
-  .stage-banner h2 {
-    font-size: 16px;
-    color: #0f172a;
-    margin-bottom: 4px;
-  }
-  .stage-banner p {
+  .stage-caption p {
+    width: 100%;
     font-size: 14px;
     color: #334155;
+    margin-top: 2px;
   }
 
-  /* Canvas Grid */
-  .stage-canvas {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 20px;
-    box-shadow: var(--shadow);
-    margin-bottom: 16px;
+  /* 舞台中央交互图：左侧调用方 -> 轨道 -> 右侧【代理外壳包裹真实对象】 */
+  .diagram-arena {
     position: relative;
-    overflow: hidden;
-  }
-
-  .aop-grid {
     display: grid;
-    grid-template-columns: 1fr 1.65fr 1fr;
-    gap: 18px;
-    align-items: stretch;
+    grid-template-columns: 200px 1fr 440px;
+    align-items: center;
+    min-height: 290px;
+    padding: 10px 0;
   }
-  @media (max-width: 900px) {
-    .aop-grid { grid-template-columns: 1fr; }
+  @media (max-width: 860px) {
+    .diagram-arena {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    .track-zone { display: none; }
   }
 
-  .node-card {
-    border: 2px solid var(--border);
-    border-radius: 12px;
-    padding: 14px;
-    background: #fcfdff;
-    cursor: pointer;
-    transition: all 0.28s ease;
+  /* 左侧：调用方 */
+  .caller-circle {
+    width: 180px;
+    height: 180px;
+    margin: 0 auto;
+    border-radius: 50%;
+    background: #f8fafc;
+    border: 2.5px solid #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 16px;
+    transition: all 0.35s ease;
     position: relative;
+    z-index: 2;
   }
-  .node-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+  .caller-circle.active {
+    border-color: var(--indigo);
+    background: var(--indigo-light);
+    box-shadow: 0 0 0 8px rgba(79, 70, 229, 0.08);
   }
-  .node-card.active {
-    border-color: var(--primary);
-    background: var(--primary-soft);
-    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.14);
+  .caller-circle .label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.05em;
   }
-  .node-card.selected {
-    outline: 2px dashed var(--amber);
-    outline-offset: 2px;
+  .caller-circle .name {
+    font-size: 17px;
+    font-weight: 700;
+    margin: 4px 0;
   }
-  .node-tag {
+  .caller-circle .sub {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: #475569;
+  }
+
+  /* 中间连接轨道 */
+  .track-zone {
+    position: relative;
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .track-line {
+    width: 100%;
+    height: 3px;
+    background: #e2e8f0;
+    position: relative;
+    border-radius: 2px;
+  }
+  .track-line::after {
+    content: "▶";
+    position: absolute;
+    right: -4px;
+    top: -9px;
+    font-size: 13px;
+    color: #94a3b8;
+  }
+  .track-label {
+    position: absolute;
+    top: 22px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--surface);
+    padding: 2px 8px;
+  }
+
+  /* 右侧核心焦点：同心包裹结构（Proxy 外壳包裹 Target 核心） */
+  .proxy-wrapper {
+    position: relative;
+    border-radius: 24px;
+    padding: 20px 22px 22px;
+    border: 3px solid #cbd5e1;
+    background: #f8fafc;
+    transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* 阶段 1 织入动效 */
+  .proxy-wrapper.weaving {
+    animation: wrapIn 0.65s ease;
+  }
+  @keyframes wrapIn {
+    0% { transform: scale(1.07); opacity: 0.35; border-style: dashed; }
+    100% { transform: scale(1); opacity: 1; border-style: solid; }
+  }
+  .proxy-wrapper.proxy-active {
+    border-color: var(--indigo);
+    background: linear-gradient(145deg, #eef2ff 0%, #f5f3ff 100%);
+    box-shadow: 0 0 0 8px rgba(79, 70, 229, 0.1);
+  }
+  .proxy-wrapper.advice-active {
+    border-color: var(--amber);
+    background: linear-gradient(145deg, #fffbeb 0%, #fef3c7 100%);
+    box-shadow: 0 0 0 8px rgba(217, 119, 6, 0.14);
+  }
+
+  .proxy-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .proxy-title {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--indigo);
+  }
+  .proxy-rel {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #4338ca;
+    background: rgba(255,255,255,0.85);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  /* 切面拦截门条（非独立方框，而是外壳内壁的增强层） */
+  .aspect-ring {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.75);
+    color: #475569;
+    margin-bottom: 12px;
+    transition: all 0.3s;
+  }
+  .aspect-ring.lit {
+    background: var(--amber);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 3px 10px rgba(217, 119, 6, 0.3);
+  }
+
+  /* 内核：真实业务对象 */
+  .target-core {
+    border-radius: 14px;
+    padding: 16px 18px;
+    background: var(--surface);
+    border: 2px solid #cbd5e1;
+    text-align: center;
+    transition: all 0.35s ease;
+  }
+  .target-core.core-active {
+    border-color: var(--emerald);
+    background: var(--emerald-light);
+    transform: scale(1.02);
+    box-shadow: 0 6px 18px rgba(5, 150, 105, 0.2);
+  }
+  .target-core .core-badge {
     display: inline-block;
     font-size: 11px;
     font-weight: 700;
-    text-transform: uppercase;
+    color: var(--emerald);
+    background: #ecfdf5;
     padding: 2px 8px;
-    border-radius: 6px;
-    margin-bottom: 6px;
-    background: #e2e8f0;
-    color: #475569;
-  }
-  .node-card.active .node-tag {
-    background: var(--primary);
-    color: #fff;
-  }
-  .node-title {
-    font-size: 15px;
-    font-weight: 700;
-    color: #0f172a;
+    border-radius: 999px;
     margin-bottom: 4px;
   }
-  .node-sub {
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--muted);
-    word-break: break-all;
+  .target-core.core-active .core-badge {
+    background: var(--emerald);
+    color: #fff;
   }
-  .node-body {
-    margin-top: 10px;
+  .target-core .core-name {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .target-core .core-method {
+    font-family: var(--mono);
     font-size: 12.5px;
     color: #334155;
-    background: rgba(255,255,255,0.85);
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 8px 10px;
+    margin-top: 4px;
   }
 
-  .proxy-shell {
-    border: 2px dashed #818cf8;
+  /* 会移动的请求信号胶囊 */
+  .signal-pill {
+    position: absolute;
+    z-index: 10;
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--indigo);
+    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.45);
+    pointer-events: none;
+    transition: left 0.65s cubic-bezier(0.34, 1.56, 0.64, 1),
+                top 0.65s cubic-bezier(0.34, 1.56, 0.64, 1),
+                background-color 0.3s,
+                opacity 0.3s;
+    white-space: nowrap;
+  }
+  @media (max-width: 860px) {
+    .signal-pill { display: none; }
+  }
+
+  /* 底部精简双栏：实时高亮源码 + 控制台输出（告别三四个杂乱方框） */
+  .bottom-split {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 820px) {
+    .bottom-split { grid-template-columns: 1fr; }
+  }
+
+  .clean-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 14px;
-    background: linear-gradient(180deg, #f8faff 0%, #eef2ff 100%);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    padding: 16px 18px;
   }
-  .proxy-shell-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .proxy-shell-title {
+  .clean-card h3 {
     font-size: 13px;
     font-weight: 700;
-    color: var(--primary);
-  }
-  .relation-pill {
-    font-family: var(--mono);
-    font-size: 11.5px;
-    background: #fff;
-    border: 1px solid #c7d2fe;
-    color: #3730a3;
-    padding: 2px 8px;
-    border-radius: 6px;
-  }
-
-  .flow-strip {
-    margin-top: 16px;
-    padding: 10px 14px;
-    background: #f8fafc;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    font-size: 12.5px;
-  }
-  .flow-chip {
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: #e2e8f0;
-    color: #475569;
-    font-weight: 600;
-    transition: all 0.25s;
-  }
-  .flow-chip.active {
-    background: var(--primary);
-    color: #fff;
-    animation: pulseGlow 1.5s infinite;
-  }
-  .flow-arrow {
-    color: #94a3b8;
-    font-weight: 700;
-  }
-  @keyframes pulseGlow {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.35); }
-    50% { box-shadow: 0 0 0 6px rgba(79, 70, 229, 0); }
-  }
-
-  .bottom-grid {
-    display: grid;
-    grid-template-columns: 1.2fr 1fr 1fr;
-    gap: 14px;
-  }
-  @media (max-width: 900px) {
-    .bottom-grid { grid-template-columns: 1fr; }
-  }
-  .panel {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px 16px;
-    box-shadow: var(--shadow);
-  }
-  .panel h3 {
-    font-size: 13.5px;
-    font-weight: 700;
-    color: #0f172a;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     margin-bottom: 10px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
   }
-  .panel-hint {
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--muted);
-  }
-  .code-box {
+
+  .code-viewer {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 12.5px;
     background: #0f172a;
-    color: #e2e8f0;
-    padding: 10px 12px;
-    border-radius: 8px;
+    color: #94a3b8;
+    border-radius: 10px;
+    padding: 12px 0;
     overflow-x: auto;
-    white-space: pre-wrap;
-    margin-top: 8px;
-    line-height: 1.55;
+    line-height: 1.65;
   }
-  .stack-list {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 6px;
-    min-height: 110px;
+  .code-line {
+    padding: 1px 14px;
+    border-left: 3px solid transparent;
+    transition: all 0.25s;
+    white-space: pre;
   }
-  .stack-item {
-    font-family: var(--mono);
-    font-size: 12px;
-    padding: 7px 10px;
-    border-radius: 7px;
-    background: #f1f5f9;
-    border-left: 3px solid #94a3b8;
-    color: #1e293b;
-    animation: fadeSlide 0.25s ease;
-  }
-  .stack-item.top {
-    background: var(--primary-soft);
-    border-left-color: var(--primary);
-    color: #312e81;
+  .code-line.hl {
+    background: rgba(79, 70, 229, 0.28);
+    border-left-color: #818cf8;
+    color: #f8fafc;
     font-weight: 600;
   }
-  .console-box {
+  .code-line.hl-amber {
+    background: rgba(217, 119, 6, 0.28);
+    border-left-color: #fbbf24;
+    color: #fef3c7;
+    font-weight: 600;
+  }
+  .code-line.hl-green {
+    background: rgba(5, 150, 105, 0.28);
+    border-left-color: #34d399;
+    color: #ecfdf5;
+    font-weight: 600;
+  }
+
+  .console-out {
     font-family: var(--mono);
-    font-size: 12px;
-    background: #111827;
+    font-size: 12.5px;
+    background: #0f172a;
     color: #34d399;
-    padding: 10px 12px;
+    border-radius: 10px;
+    padding: 14px;
+    min-height: 148px;
+    line-height: 1.7;
+  }
+  .log-muted { color: #64748b; }
+  .log-amber { color: #fbbf24; }
+
+  .key-diff {
+    margin-top: 12px;
+    font-size: 12.5px;
+    color: #475569;
+    background: #f1f5f9;
+    padding: 9px 12px;
     border-radius: 8px;
-    min-height: 110px;
-    white-space: pre-wrap;
-    line-height: 1.6;
-  }
-  .console-dim { color: #6b7280; }
-
-  @keyframes fadeSlide {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  .footer-note {
-    text-align: center;
-    font-size: 12px;
-    color: var(--muted);
-    margin-top: 14px;
   }
 </style>
 </head>
 <body>
-<div class="app">
-  <header class="top-header">
-    <h1>Spring AOP 动态代理交互式动画</h1>
-    <p>支持 JDK 动态代理与 CGLIB 动态代理切换，点击步骤或架构卡片查看拦截执行全流程</p>
-  </header>
-
-  <div class="toolbar">
-    <div class="mode-switch">
-      <button class="mode-btn active" data-mode="jdk">JDK 动态代理</button>
-      <button class="mode-btn" data-mode="cglib">CGLIB 动态代理</button>
-      <span id="aop-mode-badge" class="mode-badge">基于接口 · implements IOrderService</span>
+<div class="container">
+  <!-- 顶部控制栏 -->
+  <div class="topbar">
+    <div class="title-area">
+      <h1>Spring AOP 动态代理执行流</h1>
+      <p>核心本质：代理外壳包裹真实 Bean，所有外部请求必须先穿过切面拦截层</p>
     </div>
-    <div class="controls">
-      <button class="btn" id="aop-prev">← 上一步</button>
-      <button class="btn primary" id="aop-next">下一步 →</button>
-      <button class="btn" id="aop-play">▶ 自动播放</button>
-      <button class="btn" id="aop-reset">↺ 重置</button>
+
+    <div class="toolbar-actions">
+      <div class="segmented" role="group" aria-label="代理模式">
+        <button class="seg-btn active" data-mode="jdk">JDK 动态代理</button>
+        <button class="seg-btn" data-mode="cglib">CGLIB 动态代理</button>
+      </div>
+      <div class="btn-group">
+        <button class="btn" id="btn-prev">← 上一步</button>
+        <button class="btn primary" id="btn-next">下一步 →</button>
+        <button class="btn" id="btn-play">▶ 自动演示</button>
+        <button class="btn" id="btn-reset">↺ 重置</button>
+      </div>
     </div>
   </div>
 
-  <div class="stepper" id="aop-stepper"></div>
+  <!-- 5步胶囊进度条 -->
+  <div class="steps-nav" id="steps-nav"></div>
 
-  <div class="stage-banner">
-    <h2 id="aop-stage-title"></h2>
-    <p id="aop-stage-desc"></p>
-  </div>
+  <!-- 核心动画舞台 -->
+  <div class="hero-stage">
+    <div class="stage-caption">
+      <h2 id="stage-title"></h2>
+      <span class="mode-tag" id="mode-tag"></span>
+      <p id="stage-desc"></p>
+    </div>
 
-  <div class="stage-canvas">
-    <div class="aop-grid">
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <div class="node-card" data-aop-node="client">
-          <span class="node-tag">调用方</span>
-          <div class="node-title">Main 启动类</div>
-          <div class="node-sub">context.getBean(OrderService)</div>
-          <div class="node-body">持有的是容器返回的代理对象引用，而非原始对象。</div>
-        </div>
+    <div class="diagram-arena" id="arena">
+      <!-- 会移动的请求信号 -->
+      <div class="signal-pill" id="signal-pill">createOrder("机械键盘")</div>
 
-        <div class="node-card" data-aop-node="aopCreator">
-          <span class="node-tag">BeanPostProcessor</span>
-          <div class="node-title">AOP 代理生成器</div>
-          <div class="node-sub">AnnotationAwareAspectJAutoProxyCreator</div>
-          <div class="node-body">初始化后检查切点匹配，动态生成代理对象替换原始 Bean。</div>
-        </div>
+      <!-- 1. 调用方 -->
+      <div class="caller-circle" id="node-caller">
+        <span class="label">调用方</span>
+        <div class="name">Main</div>
+        <div class="sub">service.createOrder()</div>
       </div>
 
-      <div class="proxy-shell">
-        <div class="proxy-shell-header">
-          <span class="proxy-shell-title">Spring 单例池中的代理外壳</span>
-          <span class="relation-pill" id="aop-relation-pill">$Proxy0 implements IOrderService</span>
-        </div>
-
-        <div class="node-card" data-aop-node="proxyObject">
-          <span class="node-tag">动态代理对象</span>
-          <div class="node-title" id="aop-proxy-class">$Proxy0</div>
-          <div class="node-sub" id="aop-proxy-sub">Proxy.newProxyInstance(loader, interfaces, h)</div>
-          <div class="node-body">截获外部对 createOrder() 的调用，转发给拦截器。</div>
-        </div>
-
-        <div class="node-card" data-aop-node="aspectInterceptor">
-          <span class="node-tag">切面拦截器</span>
-          <div class="node-title" id="aop-interceptor-name">JdkDynamicAopProxy</div>
-          <div class="node-sub" id="aop-interceptor-sub">InvocationHandler.invoke() → LogAspect.@Around</div>
-          <div class="node-body">① 记录起始时间 start → ② proceed() 放行 → ③ 计算并打印耗时。</div>
-        </div>
+      <!-- 2. 调用路径 -->
+      <div class="track-zone">
+        <div class="track-line"></div>
+        <span class="track-label" id="track-label">持有代理引用</span>
       </div>
 
-      <div style="display:flex; flex-direction:column; justify-content:center;">
-        <div class="node-card" data-aop-node="targetObject">
-          <span class="node-tag">真实目标对象</span>
-          <div class="node-title">OrderService@0x3C4D</div>
-          <div class="node-sub">核心业务 Bean（无日志侵入代码）</div>
-          <div class="node-body">
-            <div><strong>createOrder("机械键盘")</strong></div>
-            <div style="margin-top:4px; color:#059669;">→ orderRepository.save("机械键盘")</div>
-          </div>
+      <!-- 3. 核心焦点：代理外壳包裹真实目标 -->
+      <div class="proxy-wrapper" id="node-proxy">
+        <div class="proxy-header">
+          <span class="proxy-title" id="proxy-name">$Proxy0</span>
+          <span class="proxy-rel" id="proxy-rel">implements IOrderService</span>
+        </div>
+
+        <div class="aspect-ring" id="node-aspect">
+          <span>🛡️ 切面拦截层：LogAspect (@Around)</span>
+          <span id="aspect-status">待命</span>
+        </div>
+
+        <div class="target-core" id="node-target">
+          <span class="core-badge">真实目标对象 (Target)</span>
+          <div class="core-name">OrderService</div>
+          <div class="core-method">createOrder("机械键盘") → 保存订单</div>
         </div>
       </div>
     </div>
-
-    <div class="flow-strip" id="aop-flow-strip">
-      <span class="flow-chip" data-flow="1">1. 生成代理入池</span>
-      <span class="flow-arrow">→</span>
-      <span class="flow-chip" data-flow="2">2. Main 调用代理</span>
-      <span class="flow-arrow">→</span>
-      <span class="flow-chip" data-flow="3">3. 拦截 + 前置计时</span>
-      <span class="flow-arrow">→</span>
-      <span class="flow-chip" data-flow="4">4. 反射执行目标方法</span>
-      <span class="flow-arrow">→</span>
-      <span class="flow-chip" data-flow="5">5. 后置打印并返回</span>
-    </div>
   </div>
 
-  <div class="bottom-grid">
-    <div class="panel">
-      <h3>模块源码级详情 <span class="panel-hint">点击上方任意卡片切换</span></h3>
-      <div id="aop-inspector-title" style="font-weight:700; font-size:14px; color:#4f46e5;"></div>
-      <p id="aop-inspector-desc" style="font-size:13px; color:#334155; margin-top:4px;"></p>
-      <div class="code-box" id="aop-inspector-code"></div>
+  <!-- 底部精简双栏：联动高亮代码 + 控制台 -->
+  <div class="bottom-split">
+    <div class="clean-card">
+      <h3>当前执行代码（自动高亮当前步骤）</h3>
+      <div class="code-viewer" id="code-viewer"></div>
     </div>
 
-    <div class="panel">
-      <h3>实时调用栈 (Call Stack) <span class="panel-hint">栈顶在最上方</span></h3>
-      <div class="stack-list" id="aop-callstack"></div>
-    </div>
-
-    <div class="panel">
-      <h3>控制台输出 (Console)</h3>
-      <div class="console-box" id="aop-console"></div>
+    <div class="clean-card">
+      <h3>运行日志 &amp; 模式差异</h3>
+      <div class="console-out" id="console-out"></div>
+      <div class="key-diff" id="key-diff"></div>
     </div>
   </div>
-
-  <div class="footer-note">Spring AOP 动态代理独立版 · 纯静态单文件 HTML（离线可用）</div>
 </div>
 
 <script>
-const aopModes = {
+const MODES = {
   jdk: {
-    badge: '基于接口 · implements IOrderService',
-    proxyClassName: '$Proxy0',
-    proxySub: 'Proxy.newProxyInstance(loader, interfaces, h)',
-    relation: '$Proxy0 implements IOrderService',
-    interceptorName: 'JdkDynamicAopProxy',
-    interceptorSub: 'InvocationHandler.invoke() → LogAspect.@Around',
-    invokeExpr: 'method.invoke(target, args)',
-    limitation: '目标类必须实现至少一个接口（否则无法生成 JDK 代理）。'
+    tag: 'JDK 动态代理 · 基于接口实现',
+    proxyName: '$Proxy0',
+    proxyRel: 'implements IOrderService',
+    invokeLine: 'Object res = jp.proceed(); // 底层: method.invoke(target, args)',
+    diff: '💡 JDK 动态代理要求目标类必须实现接口（如 IOrderService），代理类与目标类是“兄弟关系”。'
   },
   cglib: {
-    badge: '基于继承 · extends OrderService（Spring Boot 默认）',
-    proxyClassName: 'OrderService$$SpringCGLIB',
-    proxySub: 'Enhancer.create() · ASM 字节码生成子类',
-    relation: 'OrderService$$SpringCGLIB extends OrderService',
-    interceptorName: 'CglibAopProxy',
-    interceptorSub: 'MethodInterceptor.intercept() → LogAspect.@Around',
-    invokeExpr: 'methodProxy.invoke(target, args)',
-    limitation: '目标类不能为 final，被拦截方法不能为 final 或 private。'
+    tag: 'CGLIB 动态代理 · 基于子类继承（Spring Boot 默认）',
+    proxyName: 'OrderService$$SpringCGLIB',
+    proxyRel: 'extends OrderService',
+    invokeLine: 'Object res = jp.proceed(); // 底层: methodProxy.invoke(target, args)',
+    diff: '💡 CGLIB 通过 ASM 字节码生成目标类的子类作为代理（“父子关系”），无需接口，但类和方法不能为 final。'
   }
 };
 
-const aopStages = [
+const STEPS = [
   {
     id: 1,
-    title: '生成代理并入池',
-    desc: (m) => `Bean 初始化完成后，AnnotationAwareAspectJAutoProxyCreator 检测到 OrderService 匹配 @Around 切点，通过 ${m === 'jdk' ? 'JDK 动态代理生成接口实现类 $Proxy0' : 'CGLIB 字节码技术生成子类 OrderService$$SpringCGLIB'}，并用该代理对象替换单例池中的原始对象。`,
-    activeNodes: ['aopCreator', 'proxyObject'],
-    stackFn: () => ['AbstractApplicationContext.refresh()', 'AnnotationAwareAspectJAutoProxyCreator.postProcessAfterInitialization()'],
-    console: ['[Spring] 检测到切面 LogAspect 匹配 OrderService', '[Spring] 已生成代理对象并存入 singletonObjects 缓存池']
+    title: '1. 生成代理并包裹目标',
+    desc: (m) => `Spring 初始化 OrderService 后，发现它匹配 @Around 切点，于是动态生成代理外壳 ${MODES[m].proxyName} 将真实 OrderService 包裹起来，存入单例池。`,
+    hlLines: [1, 2],
+    hlType: 'hl',
+    aspectStatus: '切面已织入',
+    trackLabel: '单例池返回代理外壳',
+    pill: { visible: false, left: '16%', top: '46%', text: 'createOrder("机械键盘")', color: '#4f46e5' },
+    logs: [
+      { cls: 'log-muted', text: '[Spring] 检测到 LogAspect 匹配 OrderService' },
+      { cls: '', text: '[Spring] 代理外壳包裹完成，已替换单例池中的原始 Bean' }
+    ]
   },
   {
     id: 2,
-    title: '调用方发起请求',
-    desc: (m) => `Main 从 Spring 容器中获取 OrderService，实际拿到的是代理对象 ${aopModes[m].proxyClassName} 的引用。调用 createOrder("机械键盘") 时，请求首先进入代理对象，不会直接触达原始目标对象。`,
-    activeNodes: ['client', 'proxyObject'],
-    stackFn: (m) => ['Main.main()', `${aopModes[m].proxyClassName}.createOrder("机械键盘")`],
-    console: ['[Spring] 已生成代理对象并存入 singletonObjects 缓存池', '[Main] 调用 service.createOrder("机械键盘")...']
+    title: '2. 调用方发起请求',
+    desc: (m) => `Main 调用 service.createOrder("机械键盘")。由于容器中存放的是 ${MODES[m].proxyName}，请求首先命中外层的代理外壳，无法绕过代理直接访问内部目标。`,
+    hlLines: [11],
+    hlType: 'hl',
+    aspectStatus: '截获方法调用',
+    trackLabel: '请求命中代理外壳 →',
+    pill: { visible: true, left: '47%', top: '34%', text: '→ createOrder("机械键盘")', color: '#4f46e5' },
+    logs: [
+      { cls: 'log-muted', text: '[Main] 调用 service.createOrder("机械键盘")' },
+      { cls: '', text: '[Proxy] 代理外壳成功拦截外部请求' }
+    ]
   },
   {
     id: 3,
-    title: '拦截与前置增强',
-    desc: (m) => `代理对象截获方法调用，交由 ${aopModes[m].interceptorName}（${m === 'jdk' ? 'InvocationHandler' : 'MethodInterceptor'}）调度切面拦截器链，执行 LogAspect.logTime() 的前置逻辑：记录起始时间 start。`,
-    activeNodes: ['proxyObject', 'aspectInterceptor'],
-    stackFn: (m) => [
-      'Main.main()',
-      `${aopModes[m].proxyClassName}.createOrder("机械键盘")`,
-      `${aopModes[m].interceptorName}.${m === 'jdk' ? 'invoke' : 'intercept'}()`,
-      'LogAspect.logTime() [前置: start = now()]'
-    ],
-    console: ['[Main] 调用 service.createOrder("机械键盘")...', '[LogAspect] 前置通知：记录起始时间戳 start']
+    title: '3. 前置增强（开始计时）',
+    desc: () => '请求进入 LogAspect 的 @Around 环绕通知，在放行给真实对象之前，先执行前置逻辑：记录当前起始时间戳 start。',
+    hlLines: [3],
+    hlType: 'hl-amber',
+    aspectStatus: '执行前置: start = now()',
+    trackLabel: '停留在切面拦截层',
+    pill: { visible: true, left: '63%', top: '31%', text: '⏱ 记录 start 时间', color: '#d97706' },
+    logs: [
+      { cls: 'log-muted', text: '[Main] 调用 service.createOrder("机械键盘")' },
+      { cls: 'log-amber', text: '[LogAspect] 前置增强：记录起始时间戳 start' }
+    ]
   },
   {
     id: 4,
-    title: '执行真实目标方法',
-    desc: (m) => `切面调用 joinPoint.proceed() 放行，底层通过 ${aopModes[m].invokeExpr} 调用真实目标对象 OrderService@0x3C4D 的 createOrder() 方法，执行核心保存订单逻辑。`,
-    activeNodes: ['aspectInterceptor', 'targetObject'],
-    stackFn: (m) => [
-      'Main.main()',
-      `${aopModes[m].proxyClassName}.createOrder("机械键盘")`,
-      `${aopModes[m].interceptorName}.${m === 'jdk' ? 'invoke' : 'intercept'}()`,
-      'LogAspect.logTime() -> joinPoint.proceed()',
-      'OrderService@0x3C4D.createOrder("机械键盘")'
-    ],
-    console: ['[LogAspect] 前置通知：记录起始时间戳 start', '保存订单到数据库: 机械键盘']
+    title: '4. 放行穿透（执行真实业务）',
+    desc: (m) => `切面调用 joinPoint.proceed() 放行，底层反射调用内部真实 OrderService 的 createOrder() 方法，完成核心业务入库。`,
+    hlLines: [4, 8],
+    hlType: 'hl-green',
+    aspectStatus: 'proceed() 已放行 →',
+    trackLabel: '穿透进入内部 Target',
+    pill: { visible: true, left: '65%', top: '65%', text: '⚙ 执行真实 save()', color: '#059669' },
+    logs: [
+      { cls: 'log-amber', text: '[LogAspect] 前置增强：记录起始时间戳 start' },
+      { cls: '', text: '保存订单到数据库: 机械键盘' }
+    ]
   },
   {
     id: 5,
-    title: '后置增强并返回',
-    desc: (m) => `真实目标方法执行完毕并出栈，控制权回到 LogAspect.logTime()，计算耗时并打印日志，最后经由 ${aopModes[m].proxyClassName} 将结果原路返回给 Main。`,
-    activeNodes: ['aspectInterceptor', 'proxyObject', 'client'],
-    stackFn: (m) => [
-      'Main.main() [收到返回结果]',
-      `${aopModes[m].proxyClassName}.createOrder() [返回]`
-    ],
-    console: ['保存订单到数据库: 机械键盘', 'createOrder 耗时: 12ms', '[Main] 调用结束']
+    title: '5. 后置增强并返回结果',
+    desc: () => '真实方法执行完毕，控制权回到 @Around 后半段：计算总耗时并打印日志，最后经由代理外壳将结果返回给 Main。',
+    hlLines: [5, 6],
+    hlType: 'hl-amber',
+    aspectStatus: '执行后置: 打印耗时 ✓',
+    trackLabel: '← 携带结果返回 Main',
+    pill: { visible: true, left: '16%', top: '46%', text: '✓ 调用完成返回', color: '#059669' },
+    logs: [
+      { cls: '', text: '保存订单到数据库: 机械键盘' },
+      { cls: 'log-amber', text: 'createOrder 耗时: 12ms' },
+      { cls: 'log-muted', text: '[Main] 收到返回结果，调用结束' }
+    ]
   }
 ];
 
-const aopNodeDetails = {
-  client: (m) => ({
-    title: 'Main 启动类（调用方）',
-    desc: '调用方完全无感知底层是否存在代理，照常通过接口或类型调用 createOrder()。',
-    code: `OrderService service = context.getBean(OrderService.class);\n// 实际类型: ${aopModes[m].proxyClassName}\nservice.createOrder("机械键盘");`
-  }),
-  aopCreator: (m) => ({
-    title: 'AnnotationAwareAspectJAutoProxyCreator',
-    desc: `Spring AOP 的核心 BeanPostProcessor。在 Bean 初始化完成后介入，根据配置决定采用 JDK 还是 CGLIB 生成代理。限制：${aopModes[m].limitation}`,
-    code: `Object postProcessAfterInitialization(Object bean, String name) {\n  if (matchesAnyAdvisor(bean)) {\n    return createProxy(${m === 'jdk' ? 'JdkDynamicAopProxy' : 'CglibAopProxy'}, bean);\n  }\n  return bean;\n}`
-  }),
-  proxyObject: (m) => ({
-    title: `动态代理对象（${aopModes[m].proxyClassName}）`,
-    desc: `运行期动态生成的代理类，关系为：${aopModes[m].relation}。它在单例池中对外代表 OrderService。`,
-    code: m === 'jdk'
-      ? `public final class $Proxy0 extends Proxy implements IOrderService {\n  public void createOrder(String item) {\n    this.h.invoke(this, m3, new Object[]{item});\n  }\n}`
-      : `public class OrderService$$SpringCGLIB extends OrderService {\n  public void createOrder(String item) {\n    this.CGLIB$CALLBACK_0.intercept(this, m3, new Object[]{item}, proxy);\n  }\n}`
-  }),
-  aspectInterceptor: (m) => ({
-    title: `${aopModes[m].interceptorName} + LogAspect`,
-    desc: '将所有匹配的 Advisor 组装成拦截器链（MethodInvocation），环绕通知通过 proceed() 控制是否放行到真实方法。',
-    code: `@Around("execution(* com.example.OrderService.*(..))")\npublic Object logTime(ProceedingJoinPoint jp) throws Throwable {\n  long start = System.currentTimeMillis();\n  Object res = jp.proceed(); // 底层: ${aopModes[m].invokeExpr}\n  System.out.println(jp.getSignature().getName() + " 耗时: " + (System.currentTimeMillis() - start) + "ms");\n  return res;\n}`
-  }),
-  targetObject: () => ({
-    title: '真实目标对象（OrderService@0x3C4D）',
-    desc: '原始业务对象被封装在代理对象内部（TargetSource），代码中不包含任何耗时统计或事务样板代码。',
-    code: `@Service\npublic class OrderService {\n  public void createOrder(String item) {\n    orderRepository.save(item);\n  }\n}`
-  })
-};
+let state = { mode: 'jdk', step: 1, timer: null };
 
-let state = { mode: 'jdk', stage: 1, selected: 'proxyObject', timer: null };
+function getCodeLines(mode) {
+  return [
+    '@Around("execution(* com.example.OrderService.*(..))")',
+    'public Object logTime(ProceedingJoinPoint jp) throws Throwable {',
+    '    long start = System.currentTimeMillis();      // ① 前置增强',
+    '    ' + MODES[mode].invokeLine,
+    '    System.out.println("耗时: " + (now() - start) + "ms"); // ③ 后置增强',
+    '    return res;',
+    '}',
+    'OrderService.createOrder(item) { orderRepository.save(item); } // ② 真实业务',
+    '',
+    '// 调用方 Main:',
+    'orderService.createOrder("机械键盘"); // 实际调用的是代理对象'
+  ];
+}
 
 function render() {
   const m = state.mode;
-  const modeInfo = aopModes[m];
-  const st = aopStages[state.stage - 1];
+  const st = STEPS[state.step - 1];
+  const modeInfo = MODES[m];
 
-  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
-  document.getElementById('aop-mode-badge').textContent = modeInfo.badge;
-  document.getElementById('aop-relation-pill').textContent = modeInfo.relation;
-  document.getElementById('aop-proxy-class').textContent = modeInfo.proxyClassName;
-  document.getElementById('aop-proxy-sub').textContent = modeInfo.proxySub;
-  document.getElementById('aop-interceptor-name').textContent = modeInfo.interceptorName;
-  document.getElementById('aop-interceptor-sub').textContent = modeInfo.interceptorSub;
+  // 模式按钮
+  document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  document.getElementById('mode-tag').textContent = modeInfo.tag;
+  document.getElementById('proxy-name').textContent = modeInfo.proxyName;
+  document.getElementById('proxy-rel').textContent = modeInfo.proxyRel;
+  document.getElementById('key-diff').textContent = modeInfo.diff;
 
-  const stepper = document.getElementById('aop-stepper');
-  stepper.innerHTML = aopStages.map(s => {
-    const cls = s.id === state.stage ? 'active' : (s.id < state.stage ? 'done' : '');
-    return `<button class="step-pill ${cls}" data-step="${s.id}">
-      <span class="step-num">${s.id < state.stage ? '✓' : s.id}</span>
-      <span class="step-title">${s.title}</span>
+  // 步骤条
+  const nav = document.getElementById('steps-nav');
+  nav.innerHTML = STEPS.map(s => {
+    const cls = s.id === state.step ? 'active' : (s.id < state.step ? 'done' : '');
+    return `<button class="step-item ${cls}" data-step="${s.id}">
+      <span class="step-dot">${s.id < state.step ? '✓' : s.id}</span>
+      <span>${s.title.replace(/^\d+\.\s*/, '')}</span>
     </button>`;
   }).join('');
-  stepper.querySelectorAll('.step-pill').forEach(btn => {
+  nav.querySelectorAll('.step-item').forEach(btn => {
     btn.addEventListener('click', () => {
       stopPlay();
-      state.stage = Number(btn.dataset.step);
+      state.step = Number(btn.dataset.step);
       render();
     });
   });
 
-  document.getElementById('aop-stage-title').textContent = `阶段 ${st.id}：${st.title}`;
-  document.getElementById('aop-stage-desc').textContent = st.desc(m);
+  // 标题与说明
+  document.getElementById('stage-title').textContent = st.title;
+  document.getElementById('stage-desc').textContent = st.desc(m);
+  document.getElementById('track-label').textContent = st.trackLabel;
+  document.getElementById('aspect-status').textContent = st.aspectStatus;
 
-  document.querySelectorAll('[data-aop-node]').forEach(el => {
-    const key = el.dataset.aopNode;
-    el.classList.toggle('active', st.activeNodes.includes(key));
-    el.classList.toggle('selected', key === state.selected);
-  });
+  // 舞台节点状态
+  const caller = document.getElementById('node-caller');
+  const proxy = document.getElementById('node-proxy');
+  const aspect = document.getElementById('node-aspect');
+  const target = document.getElementById('node-target');
 
-  document.querySelectorAll('#aop-flow-strip .flow-chip').forEach(chip => {
-    chip.classList.toggle('active', Number(chip.dataset.flow) === state.stage);
-  });
+  caller.classList.toggle('active', state.step === 2 || state.step === 5);
+  proxy.classList.toggle('weaving', state.step === 1);
+  proxy.classList.toggle('proxy-active', state.step === 1 || state.step === 2);
+  proxy.classList.toggle('advice-active', state.step === 3 || state.step === 5);
+  aspect.classList.toggle('lit', state.step === 3 || state.step === 5);
+  target.classList.toggle('core-active', state.step === 4);
 
-  const info = aopNodeDetails[state.selected](m);
-  document.getElementById('aop-inspector-title').textContent = info.title;
-  document.getElementById('aop-inspector-desc').textContent = info.desc;
-  document.getElementById('aop-inspector-code').textContent = info.code;
+  // 移动胶囊动画
+  const pill = document.getElementById('signal-pill');
+  pill.style.opacity = st.pill.visible ? '1' : '0';
+  pill.style.left = st.pill.left;
+  pill.style.top = st.pill.top;
+  pill.style.backgroundColor = st.pill.color;
+  pill.textContent = st.pill.text;
 
-  const frames = st.stackFn(m);
-  document.getElementById('aop-callstack').innerHTML = frames.map((f, i) =>
-    `<div class="stack-item ${i === frames.length - 1 ? 'top' : ''}">${f}</div>`
+  // 高亮代码
+  const lines = getCodeLines(m);
+  document.getElementById('code-viewer').innerHTML = lines.map((line, idx) => {
+    const lineNo = idx + 1;
+    const isHl = st.hlLines.includes(lineNo);
+    const cls = isHl ? `code-line ${st.hlType}` : 'code-line';
+    return `<div class="${cls}">${line || ' '}</div>`;
+  }).join('');
+
+  // 控制台日志
+  document.getElementById('console-out').innerHTML = st.logs.map(l =>
+    `<div class="${l.cls}">${l.text}</div>`
   ).join('');
 
-  document.getElementById('aop-console').innerHTML = st.console.map(line =>
-    line.startsWith('[') ? `<span class="console-dim">${line}</span>` : line
-  ).join('\n');
-
-  document.getElementById('aop-prev').disabled = state.stage === 1;
-  document.getElementById('aop-next').disabled = state.stage === aopStages.length;
+  // 按钮状态
+  document.getElementById('btn-prev').disabled = state.step === 1;
+  document.getElementById('btn-next').disabled = state.step === STEPS.length;
 }
 
 function stopPlay() {
   if (state.timer) {
     clearInterval(state.timer);
     state.timer = null;
-    document.getElementById('aop-play').textContent = '▶ 自动播放';
+    document.getElementById('btn-play').textContent = '▶ 自动演示';
   }
 }
 
-document.querySelectorAll('.mode-btn').forEach(btn => {
+document.querySelectorAll('.seg-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     state.mode = btn.dataset.mode;
     render();
   });
 });
 
-document.querySelectorAll('[data-aop-node]').forEach(el => {
-  el.addEventListener('click', () => {
-    state.selected = el.dataset.aopNode;
-    render();
-  });
-});
-
-document.getElementById('aop-prev').addEventListener('click', () => {
+document.getElementById('btn-prev').addEventListener('click', () => {
   stopPlay();
-  if (state.stage > 1) { state.stage--; render(); }
+  if (state.step > 1) { state.step--; render(); }
 });
-document.getElementById('aop-next').addEventListener('click', () => {
+document.getElementById('btn-next').addEventListener('click', () => {
   stopPlay();
-  if (state.stage < aopStages.length) { state.stage++; render(); }
+  if (state.step < STEPS.length) { state.step++; render(); }
 });
-document.getElementById('aop-reset').addEventListener('click', () => {
+document.getElementById('btn-reset').addEventListener('click', () => {
   stopPlay();
-  state.stage = 1;
+  state.step = 1;
   render();
 });
-document.getElementById('aop-play').addEventListener('click', () => {
+document.getElementById('btn-play').addEventListener('click', () => {
   if (state.timer) {
     stopPlay();
     return;
   }
-  if (state.stage === aopStages.length) state.stage = 1;
+  if (state.step === STEPS.length) state.step = 1;
   render();
-  document.getElementById('aop-play').textContent = '⏸ 暂停播放';
+  document.getElementById('btn-play').textContent = '⏸ 暂停';
   state.timer = setInterval(() => {
-    if (state.stage < aopStages.length) {
-      state.stage++;
+    if (state.step < STEPS.length) {
+      state.step++;
       render();
     } else {
       stopPlay();
     }
-  }, 1900);
+  }, 1800);
 });
 
 render();
