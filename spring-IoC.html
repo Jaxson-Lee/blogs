@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spring IoC 容器与 Bean 注册表交互演示</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #4f46e5;
+      --primary-soft: #eef2ff;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --radius: 12px;
+      --shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      line-height: 1.5;
+    }
+
+    .app {
+      max-width: 1040px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    /* 顶部控制栏 */
+    .header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #ffffff;
+    }
+
+    .title-group h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .title-group p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #4338ca;
+      color: #fff;
+    }
+
+    /* 阶段导航条 */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      padding: 10px 20px;
+      background: #f1f5f9;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .step-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 8px;
+      padding: 7px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .step-tab:hover {
+      background: rgba(255, 255, 255, 0.7);
+      color: var(--text);
+    }
+
+    .step-tab.active {
+      background: #fff;
+      color: var(--primary);
+      border-color: #c7d2fe;
+      box-shadow: 0 1px 4px rgba(79, 70, 229, 0.12);
+    }
+
+    .step-num {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      color: #fff;
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .step-tab.active .step-num {
+      background: var(--primary);
+    }
+
+    .step-tab.done .step-num {
+      background: var(--emerald);
+    }
+
+    /* 核心架构画布 */
+    .diagram-stage {
+      position: relative;
+      padding: 22px 20px;
+      display: grid;
+      grid-template-columns: 1fr 1.9fr 1fr;
+      gap: 28px;
+      align-items: center;
+      background: radial-gradient(#e2e8f0 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+
+    .edge-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .edge-path {
+      fill: none;
+      stroke: #cbd5e1;
+      stroke-width: 2;
+      transition: stroke 0.3s ease, stroke-width 0.3s ease;
+    }
+
+    .edge-path.active {
+      stroke: var(--primary);
+      stroke-width: 2.6;
+      stroke-dasharray: 6 5;
+      animation: dashFlow 0.9s linear infinite;
+    }
+
+    @keyframes dashFlow {
+      from { stroke-dashoffset: 22; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    /* 模块卡片 */
+    .node {
+      position: relative;
+      z-index: 2;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+
+    .node:hover {
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+
+    .node.active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    }
+
+    .node.selected {
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+
+    .node-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .node-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: var(--muted);
+    }
+
+    .node.active .badge {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    /* 中间 Spring IoC 大容器 */
+    .ioc-container {
+      position: relative;
+      z-index: 2;
+      border: 2px dashed #94a3b8;
+      border-radius: 16px;
+      padding: 28px 14px 14px;
+      background: rgba(248, 250, 252, 0.88);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .ioc-label {
+      position: absolute;
+      top: -11px;
+      left: 14px;
+      background: var(--text);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.2px;
+    }
+
+    /* 代码与条目样式 */
+    .code-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 8px;
+      margin-bottom: 6px;
+      color: #334155;
+      transition: all 0.25s ease;
+    }
+
+    .code-chip:last-child { margin-bottom: 0; }
+
+    .code-chip .anno { color: var(--amber); font-weight: 600; }
+    .code-chip .cls { color: var(--primary); font-weight: 600; }
+
+    .code-chip.highlight {
+      background: var(--primary-soft);
+      border-color: #a5b4fc;
+    }
+
+    .map-box {
+      min-height: 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .empty-hint {
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+      padding: 10px 6px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      background: #f8fafc;
+    }
+
+    .entry {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      animation: fadeSlideIn 0.32s ease;
+    }
+
+    .entry.fresh {
+      background: var(--emerald-soft);
+      border-color: #6ee7b7;
+    }
+
+    .entry.inject {
+      background: var(--amber-soft);
+      border-color: #fcd34d;
+    }
+
+    .entry-key { color: var(--primary); font-weight: 700; }
+    .entry-val { color: #334155; }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 底部说明与检查面板 */
+    .inspector {
+      border-top: 1px solid var(--border);
+      padding: 14px 20px;
+      background: #ffffff;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .inspector h2 {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .inspector p {
+      font-size: 13px;
+      color: #334155;
+    }
+
+    .trigger-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      overflow-x: auto;
+    }
+
+    .trigger-label {
+      font-size: 10px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+      font-family: inherit;
+    }
+
+    @media (max-width: 820px) {
+      .diagram-stage {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      .stepper {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .inspector {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="title-group">
+        <h1>Spring IoC 容器与 Bean 注册表运转演示</h1>
+        <p>点击上方步骤或任意模块，查看 OrderService 与 OrderRepository 在容器内的流转状态</p>
+      </div>
+      <div class="controls">
+        <button class="btn" id="prevBtn">上一步</button>
+        <button class="btn btn-primary" id="nextBtn">下一步</button>
+        <button class="btn" id="resetBtn">重置</button>
+      </div>
+    </div>
+
+    <div class="stepper" id="stepper"></div>
+
+    <div class="diagram-stage" id="diagramStage">
+      <svg class="edge-layer" id="edgeLayer">
+        <defs>
+          <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#cbd5e1"></path>
+          </marker>
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f46e5"></path>
+          </marker>
+        </defs>
+      </svg>
+
+      <!-- 左侧：Java 注解源码 -->
+      <div class="node" id="node-sourceCode" data-node="sourceCode">
+        <div class="node-header">
+          <span class="node-title">Java 注解类</span>
+          <span class="badge">源码输入</span>
+        </div>
+        <div class="code-chip" id="chip-config">
+          <span class="anno">@Configuration</span><br />
+          <span class="anno">@ComponentScan</span>("com.example")<br />
+          class <span class="cls">AppConfig</span>
+        </div>
+        <div class="code-chip" id="chip-repo">
+          <span class="anno">@Repository</span><br />
+          class <span class="cls">OrderRepository</span>
+        </div>
+        <div class="code-chip" id="chip-service">
+          <span class="anno">@Service</span><br />
+          class <span class="cls">OrderService</span>(<span class="anno">@Autowired</span> repo)
+        </div>
+      </div>
+
+      <!-- 中间：Spring IoC 容器 -->
+      <div class="ioc-container">
+        <span class="ioc-label">Spring IoC 容器 · DefaultListableBeanFactory</span>
+
+        <div class="node" id="node-beanDefinitionMap" data-node="beanDefinitionMap">
+          <div class="node-header">
+            <span class="node-title">beanDefinitionMap（Bean 注册表）</span>
+            <span class="badge">元数据蓝图</span>
+          </div>
+          <div class="map-box" id="bdMapContent"></div>
+        </div>
+
+        <div class="node" id="node-lifecycleEngine" data-node="lifecycleEngine">
+          <div class="node-header">
+            <span class="node-title">反射实例化与依赖注入引擎</span>
+            <span class="badge">Reflection + DI</span>
+          </div>
+          <div class="map-box" id="engineContent"></div>
+        </div>
+
+        <div class="node" id="node-singletonObjects" data-node="singletonObjects">
+          <div class="node-header">
+            <span class="node-title">singletonObjects（单例缓存池）</span>
+            <span class="badge">成品对象池</span>
+          </div>
+          <div class="map-box" id="cacheContent"></div>
+        </div>
+      </div>
+
+      <!-- 右侧：Main 调用方 -->
+      <div class="node" id="node-mainCaller" data-node="mainCaller">
+        <div class="node-header">
+          <span class="node-title">Main 启动类</span>
+          <span class="badge">调用方</span>
+        </div>
+        <div class="code-chip" id="chip-boot">
+          new <span class="cls">AnnotationConfigApplicationContext</span>(AppConfig.class)
+        </div>
+        <div class="code-chip" id="chip-getbean">
+          context.<span class="cls">getBean</span>(OrderService.class)<br />
+          service.createOrder("机械键盘")
+        </div>
+      </div>
+    </div>
+
+    <div class="inspector">
+      <div>
+        <h2 id="inspectorTitle"></h2>
+        <p id="inspectorDesc"></p>
+      </div>
+      <div class="trigger-box">
+        <div class="trigger-label">对应代码 / 底层触发</div>
+        <div id="inspectorCode"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STAGES = [
+      {
+        id: 1,
+        short: "扫描配置",
+        title: "阶段 1：扫描配置类与包路径",
+        desc: "启动容器后，Spring 解析 AppConfig 上的 @ComponentScan(\"com.example\")，扫描类路径并定位带有 @Repository 和 @Service 注解的类。此时尚未注册元数据，也没有创建任何对象。",
+        code: "@ComponentScan(\"com.example\")\n// 发现 OrderRepository、OrderService",
+        activeNodes: ["sourceCode", "mainCaller"],
+        activeEdges: ["sourceCode->beanDefinitionMap"]
+      },
+      {
+        id: 2,
+        short: "注册元数据",
+        title: "阶段 2：写入 Bean 注册表（beanDefinitionMap）",
+        desc: "容器把扫描到的类信息封装成 BeanDefinition 对象，存入 beanDefinitionMap。它记录了类名、作用域（singleton）和构造器依赖，起到“设计蓝图”的作用。",
+        code: "registry.registerBeanDefinition(\"orderRepository\", bd1);\nregistry.registerBeanDefinition(\"orderService\", bd2);",
+        activeNodes: ["sourceCode", "beanDefinitionMap"],
+        activeEdges: ["sourceCode->beanDefinitionMap"]
+      },
+      {
+        id: 3,
+        short: "反射实例化",
+        title: "阶段 3：读取注册表并通过反射创建对象",
+        desc: "实例化引擎按依赖顺序读取 beanDefinitionMap，调用 Java 反射 Constructor.newInstance() 在堆内存中创建 OrderRepository@0x1A2B（无依赖，直接就绪）和待装配的 OrderService@0x3C4D。",
+        code: "Class.forName(\"com.example.OrderRepository\")\n  .getDeclaredConstructor().newInstance();",
+        activeNodes: ["beanDefinitionMap", "lifecycleEngine"],
+        activeEdges: ["beanDefinitionMap->lifecycleEngine"]
+      },
+      {
+        id: 4,
+        short: "依赖注入",
+        title: "阶段 4：执行依赖注入（DI）完成对象装配",
+        desc: "容器检测到 OrderService 构造器声明了 @Autowired OrderRepository，便将已就绪的 OrderRepository@0x1A2B 引用注入到 OrderService@0x3C4D 的字段 this.orderRepository 中。",
+        code: "new OrderService(OrderRepository@0x1A2B)\n// this.orderRepository = @0x1A2B",
+        activeNodes: ["lifecycleEngine"],
+        activeEdges: ["beanDefinitionMap->lifecycleEngine"]
+      },
+      {
+        id: 5,
+        short: "入池与获取",
+        title: "阶段 5：存入单例缓存池并响应 getBean()",
+        desc: "初始化完成的两个成品对象存入 singletonObjects（一级缓存）。当 Main 调用 context.getBean(OrderService.class) 时，容器直接从缓存池返回装配好的 OrderService@0x3C4D。",
+        code: "OrderService s = context.getBean(OrderService.class);\ns.createOrder(\"机械键盘\"); // 命中缓存池",
+        activeNodes: ["singletonObjects", "mainCaller"],
+        activeEdges: ["lifecycleEngine->singletonObjects", "singletonObjects->mainCaller"]
+      }
+    ];
+
+    const NODE_DETAILS = {
+      sourceCode: {
+        name: "Java 注解源码（输入）",
+        detail: "业务代码通过 @Repository、@Service 声明受管组件，通过 @Autowired 声明依赖，完全不手动写 new OrderRepository()。"
+      },
+      beanDefinitionMap: {
+        name: "beanDefinitionMap（Bean 注册表）",
+        detail: "本质是 ConcurrentHashMap<String, BeanDefinition>，屏蔽 XML、注解和 JavaConfig 的格式差异，统一管理所有 Bean 的元数据蓝图。"
+      },
+      lifecycleEngine: {
+        name: "反射实例化与依赖注入引擎",
+        detail: "负责根据 BeanDefinition 反射创建实例、解析构造器/字段依赖并完成注入，同时也是执行 BeanPostProcessor 与生成 AOP 代理的地方。"
+      },
+      singletonObjects: {
+        name: "singletonObjects（单例缓存池）",
+        detail: "本质是 ConcurrentHashMap<String, Object>（即 Spring 一级缓存），存放完全初始化好的单例 Bean，确保全局复用同一实例。"
+      },
+      mainCaller: {
+        name: "Main 启动类（调用方）",
+        detail: "通过 AnnotationConfigApplicationContext 启动容器并触发 refresh()，随后通过 getBean() 按类型或名称直接获取成品对象。"
+      }
+    };
+
+    const ALL_EDGES = [
+      { id: "sourceCode->beanDefinitionMap", from: "node-sourceCode", to: "node-beanDefinitionMap" },
+      { id: "beanDefinitionMap->lifecycleEngine", from: "node-beanDefinitionMap", to: "node-lifecycleEngine" },
+      { id: "lifecycleEngine->singletonObjects", from: "node-lifecycleEngine", to: "node-singletonObjects" },
+      { id: "singletonObjects->mainCaller", from: "node-singletonObjects", to: "node-mainCaller" }
+    ];
+
+    let currentStage = 1;
+    let selectedNode = null;
+
+    const stepperEl = document.getElementById("stepper");
+    const bdMapEl = document.getElementById("bdMapContent");
+    const engineEl = document.getElementById("engineContent");
+    const cacheEl = document.getElementById("cacheContent");
+    const inspectorTitleEl = document.getElementById("inspectorTitle");
+    const inspectorDescEl = document.getElementById("inspectorDesc");
+    const inspectorCodeEl = document.getElementById("inspectorCode");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const edgeLayer = document.getElementById("edgeLayer");
+    const diagramStage = document.getElementById("diagramStage");
+
+    function renderStepper() {
+      stepperEl.innerHTML = STAGES.map(s => {
+        const cls = s.id === currentStage ? "active" : (s.id < currentStage ? "done" : "");
+        return `
+          <button class="step-tab ${cls}" data-stage="${s.id}">
+            <span class="step-num">${s.id}</span>
+            <span>${s.short}</span>
+          </button>
+        `;
+      }).join("");
+
+      stepperEl.querySelectorAll(".step-tab").forEach(btn => {
+        btn.addEventListener("click", () => {
+          currentStage = Number(btn.dataset.stage);
+          selectedNode = null;
+          render();
+        });
+      });
+    }
+
+    function renderMaps() {
+      // 1. beanDefinitionMap
+      if (currentStage < 2) {
+        bdMapEl.innerHTML = `<div class="empty-hint">空（等待扫描并注册 BeanDefinition）</div>`;
+      } else {
+        const fresh = currentStage === 2 ? "fresh" : "";
+        bdMapEl.innerHTML = `
+          <div class="entry ${fresh}">
+            <span class="entry-key">"orderRepository"</span> → <span class="entry-val">BeanDefinition(class=OrderRepository, scope=singleton)</span>
+          </div>
+          <div class="entry ${fresh}">
+            <span class="entry-key">"orderService"</span> → <span class="entry-val">BeanDefinition(class=OrderService, deps=[orderRepository])</span>
+          </div>
+        `;
+      }
+
+      // 2. lifecycleEngine
+      if (currentStage < 3) {
+        engineEl.innerHTML = `<div class="empty-hint">待命（尚未开始实例化）</div>`;
+      } else if (currentStage === 3) {
+        engineEl.innerHTML = `
+          <div class="entry fresh">
+            反射创建 <span class="entry-key">OrderRepository@0x1A2B</span>（无依赖，就绪）
+          </div>
+          <div class="entry fresh">
+            准备创建 <span class="entry-key">OrderService@0x3C4D</span>（等待注入依赖）
+          </div>
+        `;
+      } else if (currentStage === 4) {
+        engineEl.innerHTML = `
+          <div class="entry inject">
+            DI 注入：<span class="entry-key">OrderService@0x3C4D</span>.orderRepository = <span class="entry-key">OrderRepository@0x1A2B</span>
+          </div>
+          <div class="entry fresh">
+            装配完成：OrderService 与 OrderRepository 均已初始化就绪
+          </div>
+        `;
+      } else {
+        engineEl.innerHTML = `
+          <div class="entry">
+            已完成所有单例 Bean 的实例化与依赖注入，并移交至缓存池
+          </div>
+        `;
+      }
+
+      // 3. singletonObjects
+      if (currentStage < 5) {
+        cacheEl.innerHTML = `<div class="empty-hint">空（待成品 Bean 初始化完成后入池）</div>`;
+      } else {
+        cacheEl.innerHTML = `
+          <div class="entry fresh">
+            <span class="entry-key">"orderRepository"</span> → <span class="entry-val">OrderRepository@0x1A2B</span>
+          </div>
+          <div class="entry fresh">
+            <span class="entry-key">"orderService"</span> → <span class="entry-val">OrderService@0x3C4D (已注入 @0x1A2B)</span>
+          </div>
+        `;
+      }
+    }
+
+    function renderHighlights() {
+      const stage = STAGES[currentStage - 1];
+      document.querySelectorAll(".node").forEach(el => {
+        const key = el.dataset.node;
+        el.classList.toggle("active", stage.activeNodes.includes(key));
+        el.classList.toggle("selected", selectedNode === key);
+      });
+
+      document.getElementById("chip-config").classList.toggle("highlight", currentStage === 1);
+      document.getElementById("chip-repo").classList.toggle("highlight", currentStage === 1 || currentStage === 2);
+      document.getElementById("chip-service").classList.toggle("highlight", currentStage === 1 || currentStage === 2);
+      document.getElementById("chip-boot").classList.toggle("highlight", currentStage === 1);
+      document.getElementById("chip-getbean").classList.toggle("highlight", currentStage === 5);
+    }
+
+    function renderInspector() {
+      const stage = STAGES[currentStage - 1];
+      if (selectedNode && NODE_DETAILS[selectedNode]) {
+        const info = NODE_DETAILS[selectedNode];
+        inspectorTitleEl.textContent = `模块详情：${info.name}`;
+        inspectorDescEl.textContent = `${info.detail}（当前处于${stage.title}）`;
+      } else {
+        inspectorTitleEl.textContent = stage.title;
+        inspectorDescEl.textContent = stage.desc;
+      }
+      inspectorCodeEl.innerText = stage.code;
+    }
+
+    function drawEdges() {
+      const stage = STAGES[currentStage - 1];
+      const stageRect = diagramStage.getBoundingClientRect();
+
+      edgeLayer.querySelectorAll("path.edge-path").forEach(p => p.remove());
+
+      ALL_EDGES.forEach(edge => {
+        const fromEl = document.getElementById(edge.from);
+        const toEl = document.getElementById(edge.to);
+        if (!fromEl || !toEl) return;
+
+        const r1 = fromEl.getBoundingClientRect();
+        const r2 = toEl.getBoundingClientRect();
+
+        const isActive = stage.activeEdges.includes(edge.id);
+        const sameColumn = Math.abs((r1.left + r1.width / 2) - (r2.left + r2.width / 2)) < 40;
+
+        let d = "";
+        if (sameColumn) {
+          const x1 = r1.left + r1.width / 2 - stageRect.left;
+          const y1 = r1.bottom - stageRect.top;
+          const x2 = r2.left + r2.width / 2 - stageRect.left;
+          const y2 = r2.top - stageRect.top - 4;
+          d = `M ${x1} ${y1} L ${x2} ${y2}`;
+        } else {
+          const x1 = r1.right - stageRect.left;
+          const y1 = r1.top + r1.height / 2 - stageRect.top;
+          const x2 = r2.left - stageRect.left - 4;
+          const y2 = r2.top + r2.height / 2 - stageRect.top;
+          const cx = (x1 + x2) / 2;
+          d = `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
+        }
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        path.setAttribute("class", `edge-path ${isActive ? "active" : ""}`);
+        path.setAttribute("marker-end", isActive ? "url(#arrow-active)" : "url(#arrow-idle)");
+        edgeLayer.appendChild(path);
+      });
+    }
+
+    function render() {
+      renderStepper();
+      renderMaps();
+      renderHighlights();
+      renderInspector();
+
+      prevBtn.disabled = currentStage === 1;
+      nextBtn.disabled = currentStage === STAGES.length;
+
+      requestAnimationFrame(drawEdges);
+    }
+
+    document.querySelectorAll(".node").forEach(el => {
+      el.addEventListener("click", () => {
+        const key = el.dataset.node;
+        selectedNode = selectedNode === key ? null : key;
+        renderHighlights();
+        renderInspector();
+      });
+    });
+
+    prevBtn.addEventListener("click", () => {
+      if (currentStage > 1) {
+        currentStage--;
+        selectedNode = null;
+        render();
+      }
+    });
+
+    nextBtn.addEventListener("click", () => {
+      if (currentStage < STAGES.length) {
+        currentStage++;
+        selectedNode = null;
+        render();
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      currentStage = 1;
+      selectedNode = null;
+      render();
+    });
+
+    window.addEventListener("resize", drawEdges);
+    render();
+  </script>
+</body>
+</html>
